@@ -1,25 +1,3 @@
-"""Частина 4. Агрегація замовлень і статистика кафе.
-
-Мета модуля
------------
-Перетворити список окремих замовлень на компактний набір показників для
-звіту. Тут поєднуються цикли, словники, генераторні вирази, ``Counter`` і
-чисті правила з ``rules.py``.
-
-Залежності
-----------
-- ``models.DAYS`` задає стабільний порядок днів тижня;
-- ``rules.day_name`` класифікує дату;
-- ``rules.meal_type`` класифікує годину;
-- ``collections.Counter`` рахує категорії.
-
-Задача студента
----------------
-Реалізувати одну чисту функцію ``cafe_stats``. Вона не повинна змінювати
-список замовлень, друкувати або форматувати повний консольний звіт.
-
-Критерій готовності: ``python check.py 4``.
-"""
 from collections import Counter
 
 from models import DAYS
@@ -27,34 +5,37 @@ from rules import day_name, meal_type
 
 
 def cafe_stats(orders):
-    """Обчислити статистику кафе для списку замовлень.
+    # Накопичуємо виторг окремо за кожен день.
+    revenue_by_day ={}
+    for order in orders:
+        day = day_name(order.time)
+        revenue_by_day[day] = revenue_by_day.get(day, 0) + order.bill
+    total_revenue = sum(revenue_by_day.values())
+    # Ділимо виторг лише тоді, коли є замовлення.
+    if orders:
+        average_revenue = total_revenue / len(orders)
+    else:
+        average_revenue = 0.0
+    # Перебираємо дні в порядку DAYS, щоб при нічиїй лишився перший.
+    best_day = None
+    for day in DAYS:
+        if day not in revenue_by_day:
+            continue
+        if best_day is None or revenue_by_day[day] > revenue_by_day[best_day]:
+            best_day = day
 
-    Args:
-        orders: Список ``Order``. Він може бути порожнім.
+    # Рахуємо прийоми їжі за годинами замовлень.
+    meals=[]
+    for order in orders:
+        meal = meal_type(order.time.hour)
+        meals.append(meal)
+    meal_counter =Counter(meals)
+    by_meal = dict(meal_counter.most_common())
 
-    Returns:
-        Словник із точно такими ключами:
-
-        - ``"orders"`` — кількість замовлень;
-        - ``"revenue"`` — сума чеків, округлена до двох знаків;
-        - ``"average"`` — середній чек до двох знаків або ``0.0``;
-        - ``"best_day"`` — день із найбільшим виторгом або ``None``;
-        - ``"by_meal"`` — кількість замовлень за типом прийому їжі,
-          від більшої кількості до меншої.
-
-    Рекомендована декомпозиція задачі:
-        1. Одним проходом накопичити виторг за кожним днем у словнику.
-        2. Обчислити загальний виторг.
-        3. Безпечно обчислити середнє для порожнього списку.
-        4. Вибрати найкращий день, перебираючи ``DAYS`` у стабільному
-           порядку. Це визначає результат у разі однакового виторгу.
-        5. Порахувати типи прийому їжі через ``Counter``.
-        6. Побудувати й повернути новий словник результату.
-
-    Граничний випадок:
-        Для порожнього списку поверніть нулі, ``best_day=None`` і порожній
-        ``by_meal``. Не допускайте ділення на нуль.
-
-    Складність: очікується лінійний час ``O(n)`` від кількості замовлень.
-    """
-    raise NotImplementedError("частина 4: напиши cafe_stats()")
+    return {
+        "orders": len(orders),
+        "revenue": round(total_revenue, 2),
+        "best_day": best_day,
+        "average": round(average_revenue, 2),
+        "by_meal": by_meal,
+    }
