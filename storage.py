@@ -1,30 +1,3 @@
-"""Частина 3. Збереження та відновлення стану системи у JSON.
-
-Мета модуля
------------
-Списки ``Order`` і ``Delivery`` живуть лише в пам'яті процесу Python.
-Цей модуль переносить їх у файл ``data.json`` і відновлює під час
-наступного запуску програми.
-
-Межа відповідальності
----------------------
-``storage.py`` знає формат JSON і спосіб серіалізації ``datetime``, але не
-знає нічого про команди користувача, звіти або бізнес-правила кафе.
-
-Головна властивість — round trip::
-
-    original_state == load_state(path)  # після save_state(path, ...)
-
-Задачі студента
----------------
-1. Перетворити моделі на JSON-сумісні словники.
-2. Записати обидві колекції в один кореневий об'єкт.
-3. Відновити правильні типи, включно з ``datetime``.
-4. Коректно обробити перший запуск і пошкоджений JSON.
-
-Залежності: ``json``, ``datetime`` і ``models.py``.
-Критерій готовності: ``python check.py 3``.
-"""
 import json
 from datetime import datetime
 
@@ -32,63 +5,70 @@ from models import Delivery, Order
 
 
 def save_state(path, orders, deliveries):
-    """Записати поточний стан у JSON-файл.
 
-    Args:
-        path: Шлях до файла стану.
-        orders: Список об'єктів ``Order``.
-        deliveries: Список об'єктів ``Delivery``.
 
-    Returns:
-        ``None``. Результатом функції є оновлений файл на диску.
+    # Перетворюємо замовлення на словники, а час записуємо в ISO-форматі.
+    order_rows=[]
+    for order in orders:
+        order_rows.append({
+            "id": order.id,
+            "time": order.time.isoformat(),
+            "bill": order.bill,
+            "tip": order.tip,
+            "guests": order.guests,
+        })
 
-    Формат файла::
+    # Збираємо дані доставок у форматі, придатному для JSON.
+    delivery_rows=[]
+    for delivery in deliveries:
+        delivery_rows.append({
+            "order_id": delivery.order_id,
+            "district": delivery.district,
+            "fare": delivery.fare,
+            "driver": delivery.driver,
+        })
 
-        {
-          "orders": [
-            {"id": ..., "time": ..., "bill": ..., "tip": ..., "guests": ...}
-          ],
-          "deliveries": [
-            {"order_id": ..., "district": ..., "fare": ..., "driver": ...}
-          ]
-        }
+    data = {
+        "orders": order_rows,
+        "deliveries": delivery_rows,
+    }
 
-    Порядок реалізації:
-        1. Побудувати список словників замовлень.
-        2. Перетворити ``Order.time`` на ISO-рядок через ``isoformat()``.
-        3. Побудувати список словників доставок.
-        4. Записати кореневий словник через ``json.dump``.
-
-    Обов'язкові параметри запису: UTF-8, ``ensure_ascii=False`` для
-    читабельної кирилиці та ``indent=2`` для читабельного файла.
-    """
-    raise NotImplementedError("частина 3: напиши save_state()")
+    # Записуємо обидва списки в один файл у UTF-8.
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f,ensure_ascii=False, indent=2)
 
 
 def load_state(path):
-    """Відновити стан із файла, створеного ``save_state``.
+    # На першому запуску файла може ще не бути.
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except FileNotFoundError:
+        return [], []
+    except json.JSONDecodeError as error:
+        raise ValueError(f"Файл даних пошкоджено: {error}") from error
 
-    Args:
-        path: Шлях до JSON-файла стану.
+    # Відновлюємо об’єкти замовлень і перетворюємо рядки назад на дати.
+    orders = []
+    for order_data in data['orders']:
+        order = Order(
+            order_data['id'],
+            datetime.fromisoformat(order_data['time']),
+            order_data['bill'],
+            order_data['tip'],
+            order_data['guests']
+        )
+        orders.append(order)
 
-    Returns:
-        Кортеж ``(orders, deliveries)``, де обидва елементи — списки
-        відповідних моделей.
+    # Відновлюємо об’єкти доставки з прочитаних записів.
+    deliveries = []
+    for delivery_data in data['deliveries']:
+        delivery = Delivery(
+            delivery_data['order_id'],
+            delivery_data['district'],
+            delivery_data['fare'],
+            delivery_data['driver'],
+        )
+        deliveries.append(delivery)
 
-    Raises:
-        ValueError: Якщо файл існує, але містить синтаксично неправильний
-        JSON. Повідомлення має починатися з ``"файл даних пошкоджено:"``.
-
-    Порядок реалізації:
-        1. Спробувати відкрити файл у UTF-8 і прочитати ``json.load``.
-        2. Для відсутнього файла повернути ``([], [])`` — це нормальний
-           перший запуск, а не аварія.
-        3. Перетворити кожен словник замовлення на ``Order``.
-        4. Відновити дату через ``datetime.fromisoformat``.
-        5. Перетворити кожен словник доставки на ``Delivery``.
-        6. Повернути два списки в установленому порядку.
-
-    Не повертайте сирі словники: решта системи очікує ``Order`` і
-    ``Delivery`` та звертається до їхніх іменованих полів.
-    """
-    raise NotImplementedError("частина 3: напиши load_state()")
+    return orders, deliveries
